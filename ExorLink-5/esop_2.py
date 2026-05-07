@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
- 
 import itertools
 import re
 import sys
@@ -9,7 +6,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Dict, Iterator, List, Optional, Set, Tuple
 from enum import Enum
-#from dd import bdd
+from dd import bdd
  
 
 @dataclass
@@ -29,11 +26,7 @@ class RunStats:
 
 @lru_cache(maxsize=500_000)
 def _distance_sig(sig1: Tuple[Tuple[int, int], ...], sig2: Tuple[Tuple[int, int], ...]) -> int:
-    """Cached cube distance with early termination at 5.
- 
-    Section 7: early termination — as soon as 5 differing variables are found, stop.
-    Gives up to 20% runtime improvement on large benchmarks.
-    """
+    """Cached cube distance"""
     if sig1 == sig2:
         return 0
     d1 = dict(sig1)
@@ -46,12 +39,9 @@ def _distance_sig(sig1: Tuple[Tuple[int, int], ...], sig2: Tuple[Tuple[int, int]
             if dist >= 5:
                 return 5
     return dist
- 
+
+
 class Cube:
-    """Cube as mapping {var_index: polarity}, polarity: 0=positive, 1=negative.
- 
-    Missing variable means don't-care (ABSENT in the paper).
-    """
  
     __slots__ = ("vars", "_hash", "_signature")
  
@@ -104,12 +94,13 @@ class Cube:
         if self._signature is None:
             self._signature = tuple(sorted(self.vars.items()))
         return self._signature
- 
+
+
 def _state(c: Cube, v: int):
-    return c.vars.get(v)  # None / 0 / 1
- 
+    return c.vars.get(v)
+
+
 def _distance1_exorlink(c1: Cube, c2: Cube) -> Cube:
-    """Distance-1 EXOR: two cubes -> one cube (Proposition 2)."""
     new_vars: Dict[int, int] = {}
     common = set(c1.vars) & set(c2.vars)
     for v in common:
@@ -135,11 +126,7 @@ def _cube_with_state_change(src: Cube, var: int, target_state):
     return c
  
 def exorlink_groups(c1: Cube, c2: Cube, dist: int) -> Iterator[List[Cube]]:
-    """Distance-k ExorLink yields k! groups of k cubes (k in {2,3,4,5}).
- 
-    Section 7: generated on-demand (not all k*2^(k-1) cubes at once),
-    so we can stop as soon as the first matching group is found.
-    """
+    """k in {2,3,4,5}"""
     if dist in (2, 3, 4, 5):
         all_vars = sorted(set(c1.vars) | set(c2.vars))
         diff_vars = [v for v in all_vars if _state(c1, v) != _state(c2, v)]
@@ -165,13 +152,9 @@ def exorlink_groups(c1: Cube, c2: Cube, dist: int) -> Iterator[List[Cube]]:
  
             if ok:
                 yield group
- 
+
+
 def simplify_cover(cover: List[Cube]) -> List[Cube]:
-    """Normalize cover w.r.t. distance-0/1 (Propositions 1 and 2).
- 
-    Incremental insertion: each cube is immediately checked for
-    distance-0 cancellation and distance-1 merge.
-    """
     seq = list(cover)
     cur: List[Cube] = []
     sig_to_idx: Dict[Tuple[Tuple[int, int], ...], int] = {}
@@ -211,23 +194,15 @@ def simplify_cover(cover: List[Cube]) -> List[Cube]:
             continue
  
     return cur
- 
+
+
 @dataclass(frozen=True)
 class Pair:
     id1: int
     id2: int
- 
+
+
 class CoverManager:
-    """Explicit cover + candidate-pair queues for distances 2/3/4/5.
- 
-    Section 7 (Reuse Results of Previous Computation):
-      - pair_sig_seen prevents re-enqueueing the same (c1,c2) pair
-        within one Q-iteration.
-      - When a new cube enters the cover, its pairs with all existing
-        cubes are immediately enqueued (_enqueue_pairs_for_new_id).
-      - ResetCubePairs rebuilds everything from scratch at the top of
-        each quality loop.
-    """
  
     def __init__(self, initial_cover: List[Cube]):
         self.cover_dict: Dict[int, Cube] = {}
@@ -256,12 +231,6 @@ class CoverManager:
         return [self.cover_dict[i] for i in sorted(self.cover_dict.keys())]
  
     def reset_cube_pairs(self) -> None:
-        """ResetCubePairs(Cover) from Fig. 2: rebuild ALL candidate pairs.
- 
-        Called at the top of each quality loop (Q-iteration). Clears
-        pair_sig_seen so that pairs which were previously tried but
-        failed may be tried again on the updated cover.
-        """
         for q in self.queues.values():
             q.clear()
         for s in self.pair_sig_seen.values():
@@ -284,14 +253,6 @@ class CoverManager:
                         self.queues[d].append(Pair(id1, id2))
  
     def reset_dist4_pairs(self) -> None:
-        """Rebuild ONLY the dist-4 candidate queue from the current cover.
- 
-        Called by last_gasp_minimization so it gets a fresh view of
-        the cover after aggressive has finished reshaping it.
-        Clears pair_sig_seen[4] so that pairs seen (and possibly
-        rejected) during aggressive are reconsidered — the cover has
-        changed, so their outcome may differ now.
-        """
         self.queues[4].clear()
         self.pair_sig_seen[4].clear()
         ids = sorted(self.cover_dict.keys())
@@ -311,7 +272,6 @@ class CoverManager:
                         self.queues[4].append(Pair(id1, id2))
     
     def reset_dist5_pairs(self) -> None:
-        """Rebuild ONLY the dist-5 candidate queue from the current cover."""
         self.queues[5].clear()
         self.pair_sig_seen[5].clear()
         ids = sorted(self.cover_dict.keys())
@@ -342,11 +302,6 @@ class CoverManager:
         self.free_ids.append(cid)
  
     def _enqueue_pairs_for_new_id(self, new_id: int) -> None:
-        """When a new cube enters the cover, enqueue its pairs with all others.
- 
-        Section 7: distance-testing results for accepted cubes are saved
-        so we never recompute candidate pairs from scratch after every step.
-        """
         c = self.cover_dict[new_id]
         for oid in sorted(self.cover_dict.keys()):
             if oid == new_id:
@@ -366,7 +321,6 @@ class CoverManager:
                 self.queues[d].append(Pair(a, b))
  
     def _insert_cube_reduced(self, cube0: Cube) -> None:
-        """Insert a cube maintaining the dist-0/1 reduced form of the cover."""
         cube = cube0
         while True:
             sig = cube.signature
@@ -398,15 +352,16 @@ class CoverManager:
             return
  
     def apply_exorlink_group(self, p: Pair, group: List[Cube]) -> None:
-        """Apply an accepted ExorLink: remove the pair, insert the group."""
         self._remove_id(p.id1)
         self._remove_id(p.id2)
         for c in group:
             self._insert_cube_reduced(c)
- 
+
+
 def _cube_and_literal_counts(cover: List[Cube]) -> Tuple[int, int]:
     return (len(cover), sum(len(c.vars) for c in cover))
- 
+
+
 def _accept_by_table1(
     old_cover: List[Cube],
     new_cover: List[Cube],
@@ -415,23 +370,6 @@ def _accept_by_table1(
     dist: int,
     last_gasp: bool = False,
 ) -> bool:
-    """Table 1 (Section 6): criteria for accepting an ExorLink transformation.
- 
-    Aggressive:
-      dist-2 → cube count must decrease  (strict reduction)
-      dist-3 → cube count must not increase  (reshape allowed)
-      dist-4 → cube count must not increase  (reshape allowed)
-      dist-5 → cube count must not increase  (reshape allowed)
- 
-    Refinement (outside main loops, literal reduction only):
-      dist-2/3 → cube count must not increase AND literal count must decrease
-      dist-4/5 → not used in refinement
- 
-    Last-gasp (dist-4/5): Table 1 allows literal-neutral or literal-worse
-    reshapes with the same cube count. For termination, last_gasp additionally
-    requires strict lexicographic improvement (fewer cubes, or same cubes and
-    fewer literals).
-    """
     old_cubes, old_lits = _cube_and_literal_counts(old_cover)
     new_cubes, new_lits = _cube_and_literal_counts(new_cover)
  
@@ -441,9 +379,7 @@ def _accept_by_table1(
         if dist in (3, 4, 5):
             ok = new_cubes <= old_cubes
             if last_gasp and ok:
-                ok = new_cubes <= old_cubes #or (
-                    #new_cubes == old_cubes and new_lits < old_lits
-                #)
+                ok = new_cubes <= old_cubes
             return ok
         return False
  
@@ -463,15 +399,6 @@ def try_first_success(
     last_gasp: bool = False,
     stats: Optional[RunStats] = None,
 ) -> Optional[List[Cube]]:
-    """Section 6: "backtrack until first success" per cube pair.
- 
-    For each of the k! ExorLink groups produced by the pair, check
-    the acceptance criterion from Table 1. Return the first group
-    that satisfies it, or None if none does.
- 
-    The on-demand generator in exorlink_groups means we stop generating
-    groups as soon as we find a match (Section 7 optimization).
-    """
     if not manager.is_valid_pair(p):
         return None
  
@@ -499,10 +426,7 @@ def try_first_success(
                 stats.groups_accepted[dist] += 1
             return group
     return None
- 
-# ---------------------------------------------------------------------------
-# Core minimization phases
-# ---------------------------------------------------------------------------
+
  
 def aggressive_minimization(
     manager: CoverManager,
@@ -511,19 +435,8 @@ def aggressive_minimization(
     *,
     verbose: bool = False,
 ) -> bool:
-    """One bounded pass: processes only pairs known at call start.
- 
-    dist-2: fully drained (strict cube reduction = no cycling possible).
-    dist-3/4/5: bounded by initial queue length to prevent reshaping cycles.
- 
-    Returns True only on cube count reduction. Reshaping (dist-3/4/5 with
-    equal cube count) happens as a side effect but does NOT trigger another
-    inner-loop iteration — that requires actual cube elimination.
-    """
     reduced_cubes = False
- 
-    # dist-2: drain completely — safe because every accepted
-    # transformation strictly reduces cube count (Table 1: new < old).
+
     if max_distance >= 2:
         q = manager.queues[2]
         while q:
@@ -538,11 +451,7 @@ def aggressive_minimization(
             if len(manager.cover_dict) < old_count:
                 reduced_cubes = True
 
-    # dist-3, dist-4, dist-5: bounded pass — process only pairs known NOW.
-    # New pairs generated by reshaping remain in the queue for the
-    # next call (which only happens if this call returned True, i.e.
-    # a cube was eliminated somewhere). This prevents A→B→A cycling.
-    for dist in range(2, max_distance + 1):
+    for dist in range(3, max_distance + 1):
         q = manager.queues[dist]
         initial_count = len(q)
         for _ in range(initial_count):
@@ -560,7 +469,8 @@ def aggressive_minimization(
                 reduced_cubes = True
  
     return reduced_cubes
- 
+
+
 def last_gasp_minimization(
     manager: CoverManager,
     use_d5: bool = False,
@@ -568,17 +478,6 @@ def last_gasp_minimization(
     *,
     verbose: bool = False,
 ) -> bool:
-    """Last gasp phase (outer do-while body, Fig. 2 + Section 3 text).
- 
-    Rebuilds dist-4 (or dist-5) pairs from the current (post-aggressive)
-    cover, then makes ONE bounded pass through them.
- 
-    Critical: processes ONLY the pairs known at call time, NOT those
-    generated by transformations within this call. Without this bound,
-    newly inserted cubes produce new dist-4/5 pairs that cycle back to
-    previous configurations (A→B→A→...), since pair_sig_seen blocks
-    only exact (sig1,sig2) repeats, not their reverses.
-    """
     dist = 5 if use_d5 else 4
 
     if use_d5:
@@ -589,9 +488,6 @@ def last_gasp_minimization(
     any_transform_applied = False
     q = manager.queues[dist]
  
-    # Snapshot the count BEFORE processing — only handle these pairs.
-    # Pairs added by _enqueue_pairs_for_new_id during this call
-    # are left in the queue for the next Q-iteration's aggressive phase.
     initial_count = len(q)
  
     for _ in range(initial_count):
@@ -612,12 +508,6 @@ def last_gasp_minimization(
     return any_transform_applied
  
 def refinement_minimization(manager: CoverManager) -> None:
-    """Refinement phase (Fig. 2: after all Q loops, outside Q).
- 
-    Does not attempt to reduce cube count; only reduces literal count
-    using dist-2 and dist-3 ExorLink with the refinement criteria from
-    Table 1. Loops until no further literal reduction is possible.
-    """
     while True:
         changed_this_round = False
         for dist in (2, 3):
@@ -638,10 +528,7 @@ def refinement_minimization(manager: CoverManager) -> None:
                 break
         if not changed_this_round:
             return
- 
-# ---------------------------------------------------------------------------
-# Top-level minimization loop (Fig. 2)
-# ---------------------------------------------------------------------------
+
  
 def esop_minimize(
     initial_cover: List[Cube],
@@ -651,10 +538,6 @@ def esop_minimize(
     do_refinement: bool = True,
     stats: Optional[RunStats] = None,
 ) -> Tuple[List[Cube], List[Cube]]:
-    """Heuristic minimization — direct transcription of Fig. 2.
- 
-    Returns (initial_simplified_cover, final_cover).
-    """
     manager = CoverManager(simplify_cover(initial_cover))
     initial_simplified = manager.current_cover()
  
@@ -692,10 +575,7 @@ def esop_minimize(
  
     final_cover = simplify_cover(manager.current_cover())
     return initial_simplified, final_cover
- 
-# ---------------------------------------------------------------------------
-# BDD-based PSDKRO starting cover (Section 4)
-# ---------------------------------------------------------------------------
+
  
 class ExpType(Enum):
     SHANNON = 1
@@ -708,15 +588,6 @@ class VarValue(Enum):
     NEGATIVE = 2
  
 class PSDKROMinimizer:
-    """Two-pass BDD algorithm for PSDKRO starting cover (Section 4, [21]).
- 
-    Pass 1 (count_cubes): traverse BDD depth-first, for each node choose
-    the best expansion (Shannon / positive Davio / negative Davio) that
-    minimises cube count. Store results in a cache.
- 
-    Pass 2 (generate_cubes): re-traverse BDD using cached expansions,
-    enumerate all paths and emit one cube per path.
-    """
  
     def __init__(self):
         self.bdd = bdd.BDD()
@@ -780,7 +651,6 @@ class PSDKROMinimizer:
         return result
  
     def count_cubes(self, f: int) -> Tuple[ExpType, int]:
-        """Fig. 3: choose expansion minimising cube count at each BDD node."""
         if f == self.bdd.false:
             return (ExpType.PDAVIO, 0)
         if f == self.bdd.true:
@@ -809,7 +679,6 @@ class PSDKROMinimizer:
             ExpType.PDAVIO:  c1 + cx,
             ExpType.NDAVIO:  c0 + cx,
         }
-        # Prefer Davio over Shannon on equal cost (fewer literals, Section 4).
         best_type = min(costs, key=lambda t: (costs[t], t == ExpType.SHANNON))
         result = (best_type, costs[best_type])
         self.cache[f] = result
@@ -818,7 +687,6 @@ class PSDKROMinimizer:
     def generate_cubes(
         self, f: int, values: Dict[int, VarValue], cubes: List[Dict[int, VarValue]]
     ):
-        """Fig. 4: enumerate paths using cached expansions, emit one cube per path."""
         if f == self.bdd.false:
             return
         if f == self.bdd.true:
@@ -858,7 +726,6 @@ class PSDKROMinimizer:
             del values[top_idx]
  
     def get_initial_cover(self, expr: str) -> List[Cube]:
-        """Return PSDKRO starting cover for the given ESOP expression."""
         root = self.parse_esop(expr)
         self.count_cubes(root)
         raw_cubes: List[Dict[int, VarValue]] = []
@@ -872,13 +739,9 @@ class PSDKROMinimizer:
                     c.vars[idx + 1] = 0
                 elif val == VarValue.NEGATIVE:
                     c.vars[idx + 1] = 1
-                # ABSENT → don't-care, not stored
             cube_list.append(c)
         return cube_list
- 
-# ---------------------------------------------------------------------------
-# Public interface
-# ---------------------------------------------------------------------------
+
  
 def minimize_expression(expr: str, quality: int = 5) -> str:
     expr = re.sub(r"\s+", "", expr)
@@ -893,7 +756,8 @@ def minimize_expression(expr: str, quality: int = 5) -> str:
  
     _, final = esop_minimize(cubes, quality=quality)
     return " + ".join(c.to_string() for c in final) if final else "0"
- 
+
+
 def main() -> None:
     print("ESOP minimizer (EXORCISM-4 heuristic core)")
     print("Enter ESOP (example: x1x2 + x1x2'):")
@@ -902,6 +766,7 @@ def main() -> None:
         return
     out = minimize_expression(line, quality=5)
     print(out)
- 
+
+
 if __name__ == "__main__":
     main()
