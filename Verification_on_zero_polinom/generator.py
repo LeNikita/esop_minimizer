@@ -1,14 +1,6 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-
 """
 Генератор нулевых обобщённых полиномов для тестирования минимизатора.
-Формат: сумма по модулю 2 мономов.
-Каждый моном — произведение множителей вида:
-  - x_i
-  - (1 + x_i + x_i')
 Порядок переменных — по возрастанию индекса.
-Множитель "1" (т.е. отсутствие переменной) не выводится.
 """
 
 import sys
@@ -16,13 +8,9 @@ import random
 import itertools
 from math import comb
 
-# ----------------------------------------------------------------------
-# Вспомогательные функции
-# ----------------------------------------------------------------------
 
 def factor_to_str(var_index, factor_type):
     """
-    Преобразует тип множителя в строку.
     factor_type: 0 -> не выводится (единица)
                  1 -> f"x{var_index}"
                  2 -> f"(1 + x{var_index} + x{var_index}')"
@@ -32,33 +20,24 @@ def factor_to_str(var_index, factor_type):
     elif factor_type == 2:
         return f"(1 + x{var_index} + x{var_index}')"
     else:
-        return ""  # factor_type == 0 -> не выводим
+        return ""
 
 
 def monom_to_str(monom):
-    """
-    Преобразует моном (список типов множителей для переменных 1..n) в строку,
-    пропуская множители типа 0.
-    """
     parts = []
     for idx, t in enumerate(monom, start=1):
         s = factor_to_str(idx, t)
         if s:
             parts.append(s)
-    return "".join(parts) if parts else "1"  # если все множители 0, то это константа 1
+    return "".join(parts) if parts else "1"
 
 
 def poly_to_str(poly):
-    """Преобразует полином (список мономов) в строку, разделяя мономы знаком '+'."""
     return " + ".join(poly)
 
 
 def all_zero_monomials(n):
-    """
-    Генерирует все возможные нулевые обобщённые мономы для n переменных.
-    Каждый моном — список из n типов (0,1,2) в порядке переменных.
-    Нулевой моном содержит хотя бы один множитель типа 2.
-    """
+    """Генерирует все возможные нулевые обобщённые мономы для n переменных."""
     all_combos = list(itertools.product([0,1,2], repeat=n))
     zero = [list(combo) for combo in all_combos if 2 in combo]
     return zero
@@ -86,9 +65,28 @@ def all_polys_for_n(n):
         yield poly_to_str(poly)
 
 
-# ----------------------------------------------------------------------
-# Режимы работы
-# ----------------------------------------------------------------------
+def random_poly_all_vars(n, k):
+    """
+    Генерирует нулевой полином из k мономов, 
+    гарантированно содержащий все переменные от 1 до n.
+    """
+    for _ in range(1):
+        poly = []
+        used_vars = set()
+        
+        for _ in range(k):
+            monom = [random.choice([0, 1, 2]) for _ in range(n)]
+            if 2 not in monom:
+                monom[random.randint(0, n - 1)] = 2
+            poly.append(monom)
+
+            for i, val in enumerate(monom, start=1):
+                if val != 0:
+                    used_vars.add(i)
+
+        if len(used_vars) == n:
+            yield [monom_to_str(m) for m in poly]
+
 
 def mode_manual():
     """Режим 1: пользователь вводит полином вручную."""
@@ -136,10 +134,6 @@ def mode_exhaustive():
             print(f"... {count} полиномов выведено", file=sys.stderr)
     print(f"Всего полиномов для n={n}: {count}", file=sys.stderr)
 
-
-# ----------------------------------------------------------------------
-# Основное меню
-# ----------------------------------------------------------------------
 
 def main():
     print("="*60, file=sys.stderr)

@@ -1,10 +1,8 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-
 """
 Эксперимент 1: Зависимость времени минимизации от n и фактического числа кубов l 
 после раскрытия скобок для нулевых полиномов.
 """
+
 
 import sys
 import os
@@ -12,8 +10,9 @@ import time
 import csv
 from collections import defaultdict
 
-# Добавляем текущую папку в путь для импорта
+
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__))))
+
 
 try:
     from esop_2 import minimize_expression
@@ -22,6 +21,7 @@ except ImportError:
     HAS_ESOP = False
     print("ОШИБКА: Модуль esop_2 не найден.")
     sys.exit(1)
+
 
 try:
     import generator
@@ -32,23 +32,19 @@ except ImportError:
     sys.exit(1)
 
 
-# Если expand находится в другом файле (например, input.py), оставьте этот импорт.
-# Если он в файле run.py, замените "input" на "run"
 try:
     from input import expand
+    HAS_EXPAND = True
 except ImportError:
-    # Запасной вариант на случай проблем с импортом, если expand лежит в файле со статистикой
-    from run import expand
+    HAS_EXPAND = False
+    print("ОШИБКА: Модуль expand не найден.")
+    sys.exit(1)
 
 
-# ==================== СБОР МЕТРИК ====================
-
-def collect_metrics(n_values, tests_per_point=20, quality=5, timeout_sec=30.0,
-                    output_csv="time_on_zer_polinomials.csv"):
+def collect_metrics(n_values, tests_per_point=20, quality=5, timeout_sec=30.0, output_csv="time_on_zer_polinomials.csv"):
     """
-    n_values – список n.
     Для каждого n генерируется tests_per_point нулевых полиномов со случайным
-    числом мономов k в диапазоне [3, 70] (через generator.random_poly).
+    числом мономов k в диапазоне [3, 100] (через generator.random_poly).
     """
     import random
     data = defaultdict(lambda: defaultdict(lambda: {"times": [], "successes": 0}))
@@ -66,12 +62,11 @@ def collect_metrics(n_values, tests_per_point=20, quality=5, timeout_sec=30.0,
             local_successes = 0
 
             for test_idx in range(tests_per_point):
-                # случайная сложность k
-                k = random.randint(3, 70)
+                k = random.randint(3, 100)
                 if k > max_k:
                     k = max_k
-                poly = generator.random_poly(n, k)        # список мономов
-                expr = generator.poly_to_str(poly)        # строка полинома
+                poly = next(generator.random_poly_all_vars(n, k))
+                expr = generator.poly_to_str(poly)
 
                 try:
                     expanded = expand(expr)
@@ -109,8 +104,6 @@ def collect_metrics(n_values, tests_per_point=20, quality=5, timeout_sec=30.0,
     return data, global_total, global_success
 
 
-# ==================== ПОСТРОЕНИЕ ГРАФИКОВ ====================
-
 def plot_time_vs_l(data, n_values, output_file="experiment_1_time_vs_l.png"):
     """Строит график зависимости времени от числа кубов (l) для разных n."""
     import matplotlib.pyplot as plt
@@ -136,7 +129,7 @@ def plot_time_vs_l(data, n_values, output_file="experiment_1_time_vs_l.png"):
     plt.tight_layout()
     plt.savefig(output_file, dpi=150, bbox_inches='tight')
     print(f"График (Время от l) сохранён: {output_file}")
-    plt.close() # Закрываем фигуру, чтобы не было наложения
+    plt.close()
 
 
 def plot_time_vs_n(data, n_values, output_file="experiment_1_time_vs_n.png"):
@@ -147,8 +140,7 @@ def plot_time_vs_n(data, n_values, output_file="experiment_1_time_vs_n.png"):
     
     xs = []
     ys = []
-    
-    # Собираем общее среднее время для каждого n по всем сгенерированным полиномам
+
     for n in n_values:
         if n not in data: continue
         all_times = []
@@ -161,16 +153,14 @@ def plot_time_vs_n(data, n_values, output_file="experiment_1_time_vs_n.png"):
             
     if xs:
         ax.plot(xs, ys, 's-', color='#d62728', linewidth=2.5, markersize=8)
-        
-        # Добавляем текстовые подписи значений над точками
+
         for i, txt in enumerate(ys):
             ax.annotate(f"{txt:.4f}", (xs[i], ys[i]), textcoords="offset points", xytext=(0,10), ha='center')
 
     ax.set_xlabel('Число переменных (n)', fontsize=12, fontweight='bold')
     ax.set_ylabel('Общее среднее время (сек)', fontsize=12, fontweight='bold')
     ax.set_title('Зависимость времени минимизации от числа переменных (n)', fontsize=14, fontweight='bold')
-    
-    # Чтобы ось X показывала только целые числа (n)
+
     ax.set_xticks(xs)
     ax.grid(True, alpha=0.3, linestyle='--')
     
@@ -179,8 +169,6 @@ def plot_time_vs_n(data, n_values, output_file="experiment_1_time_vs_n.png"):
     print(f"График (Время от n) сохранён: {output_file}")
     plt.close()
 
-
-# ==================== ТАБЛИЦА РЕЗУЛЬТАТОВ ====================
 
 def print_table(data, n_values):
     print("\n" + "=" * 80)
@@ -201,8 +189,6 @@ def print_table(data, n_values):
             print(f"{n:<5} | {l:<10} | {avg_time:<15.4f} | {successes}/{total:<13}")
 
 
-# ==================== СОХРАНЕНИЕ СТАТИСТИКИ В CSV ====================
-
 def save_summary_csv(data, n_values, csv_file="experiment_1_summary.csv"):
     with open(csv_file, 'w', newline='', encoding='utf-8') as f:
         writer = csv.writer(f)
@@ -222,8 +208,6 @@ def save_summary_csv(data, n_values, csv_file="experiment_1_summary.csv"):
     print(f"Сводка сохранена в {csv_file}")
 
 
-# ==================== ГЛАВНАЯ ФУНКЦИЯ ====================
-
 def main():
     print("=" * 80)
     print("ЭКСПЕРИМЕНТ 1")
@@ -231,9 +215,7 @@ def main():
     print("(нулевые обобщённые полиномы)")
     print("=" * 80)
     
-    n_values = [3, 4, 5, 6, 7, 8, 10, 12]
-    # k_values теперь контролирует генератор, l будет вычислено динамически
-    #k_values = [3, 5, 7, 10, 15, 20, 30, 50, 70, 100]
+    n_values = [1, 2, 4, 6, 8, 10, 12]
     tests_per_point = 100
     quality = 5
     timeout_sec = 30.0

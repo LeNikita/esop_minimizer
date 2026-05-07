@@ -21,7 +21,6 @@ except ImportError:
     print("Модуль generator не найден. Генерация полиномов недоступна.")
 
 
-# ========== СТАТИСТИКА ==========
 class Statistics:
     def __init__(self, filename="statistics.txt"):
         self.filename = filename
@@ -143,12 +142,9 @@ def parse_product(s):
                 j += 1
             
             inner = s[i+1:j]
-            # Вместо простого сплита, мы рекурсивно парсим ESOP внутри скобок
-            # Для простоты: представим сумму мономов как список списков факторов
             sum_of_monoms = []
             for t_str in inner.split('+'):
                 if not t_str: continue
-                # Каждый терм внутри — это моном (произведение факторов)
                 monom_factors = parse_product(t_str) 
                 sum_of_monoms.append(monom_factors)
             
@@ -160,29 +156,20 @@ def parse_product(s):
 
 
 def multiply_monom_by_factor(monom, factor):
-    """
-    Умножает один моном (frozenset) на множитель factor.
-    Возвращает список мономов-результатов (может быть пустым, если получился 0).
-    """
     if factor == '1':
         return [monom]
     if isinstance(factor, tuple) and factor[0] == 'x':
         idx, neg = factor[1], factor[2]
-        # ищем переменную с таким индексом в мономе
         for (i, n) in monom:
             if i == idx:
                 if n == neg:
-                    # идемпотентность: оставляем тот же моном
                     return [monom]
-                # противоречие: x * x' = 0
                 return []
-        # переменной нет, добавляем
         new_monom = monom.union({(idx, neg)})
         return [new_monom]
     if isinstance(factor, list):
         results = []
         for sub_monom_factors in factor:
-            # sub_monom_factors теперь — это список (напр. [x1, x3])
             current_results = [monom]
             for f in sub_monom_factors:
                 new_gen = []
@@ -195,10 +182,6 @@ def multiply_monom_by_factor(monom, factor):
 
 
 def multiply_dict(monoms_dict, factor):
-    """
-    Умножает словарь мономов (с четностью) на множитель.
-    Возвращает новый словарь с четностью по модулю 2.
-    """
     new_dict = {}
     for monom, cnt in monoms_dict.items():
         if cnt % 2 == 0:
@@ -210,10 +193,9 @@ def multiply_dict(monoms_dict, factor):
 
 
 def monom_to_str(monom):
-    """Преобразует моном (frozenset пар (индекс, отрицание)) в строку."""
     if not monom:
         return "1"
-    items = sorted(monom, key=lambda x: x[0])  # сортируем по индексу
+    items = sorted(monom, key=lambda x: x[0])
     s = ""
     for idx, neg in items:
         s += f"x{idx}"
@@ -224,7 +206,6 @@ def monom_to_str(monom):
 
 def expand(expression):
     s = expression.replace(" ", "")
-    # разбиваем на слагаемые по '+' вне скобок
     terms = []
     start = 0
     level = 0
@@ -238,29 +219,25 @@ def expand(expression):
             start = i + 1
     terms.append(s[start:])
 
-    # общий результат
     result = {}
     for term in terms:
         if not term:
             continue
         factors = parse_product(term)
-        # вычисляем мономы для этого слагаемого
         monoms = {frozenset(): 1}
         for f in factors:
             monoms = multiply_dict(monoms, f)
-        # добавляем в общий результат с XOR
         for m, cnt in monoms.items():
             if cnt % 2:
                 result[m] = result.get(m, 0) ^ 1
 
-    # формируем вывод
     output = []
     for m, cnt in result.items():
         if cnt:
             output.append(monom_to_str(m))
     if not output:
         return "0"
-    output.sort()  # лексикографическая сортировка
+    output.sort()
     return " + ".join(output)
 
 
@@ -334,7 +311,6 @@ def process_expression(expr, timeout_sec):
     if not expr:
         return
 
-    # Время раскрытия скобок НЕ учитывается в таймауте
     error_msg = None
     success = False
     minimized = None
@@ -359,24 +335,19 @@ def process_expression(expr, timeout_sec):
 
     if HAS_ESOP:
         try:
-            # Засекаем время ТОЛЬКО перед минимизацией
             minimization_start = time.time()
             
             minimized = minimize_expression(
                 expanded, 
-                quality=5, 
-                #timeout_sec=timeout_sec,
-                #global_start_time=minimization_start  # передаём точку отсчёта
+                quality=5,
             )
-            
-            # Проверяем таймаут
+
             elapsed = time.time() - minimization_start
             if timeout_sec is not None and elapsed > timeout_sec:
                 is_timeout = True
                 error_msg = f"Превышен таймаут ({timeout_sec} сек)"
                 success = False
             else:
-                # Проверяем, сведено ли выражение к 0
                 is_zero = (minimized == "0" or minimized == "")
                 success = is_zero
                 if not is_zero:
@@ -392,7 +363,6 @@ def process_expression(expr, timeout_sec):
             success = False
             minimized = expanded
     else:
-        # Без минимизатора проверяем, был ли исходный полином нулевым
         is_zero_original = (expanded == "0")
         success = is_zero_original
         minimized = expanded
@@ -402,7 +372,6 @@ def process_expression(expr, timeout_sec):
 
     time_taken = elapsed if 'elapsed' in locals() else time.time() - minimization_start if 'minimization_start' in locals() else 0
 
-    # Логируем в файл
     stats.log_test(expr, expanded, initial_cover_str, minimized, success, time_taken, error_msg, is_timeout)
 
     if HAS_ESOP:
@@ -496,7 +465,7 @@ def main():
             print("Выход.")
             break
             
-        elif choice == '8' and HAS_GEN:   # или '3', если перенумеруете
+        elif choice == '8' and HAS_GEN:
             expr = get_nonzero_expression_from_generator()
             if expr:
                 process_expression(expr, timeout_sec)
