@@ -1,17 +1,15 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-
 """
 Эксперимент: локальные минимумы в aggressive-стратегии и выход из них через Last Gasp.
-Логика алгоритма сохранена на 100%. Мы просто замеряем покрытие до и после связки LG -> Aggressive.
+Замеряем покрытие до и после связки LG -> Aggressive.
 """
+
 
 import csv
 import random
 import time
 from typing import Dict, List, Tuple
-
 import esop_2 as esop
+
 
 SEED = 42
 QUALITY = 5
@@ -86,15 +84,12 @@ def tracked_esop_minimize(initial_cover: List[esop.Cube], quality: int = 5) -> T
                 break
             outer_seen.add(fp)
 
-            # 1. Погружаемся в локальный минимум (естественное исчерпание aggressive)
             improved_inner = True
             while improved_inner:
                 improved_inner = esop.aggressive_minimization(manager, stats=stats)
 
-            # ЗАМЕР 1: Мы на дне локального минимума
             N_local_min = len(manager.current_cover())
 
-            # 2. Применяем Last Gasp
             improved_outer = esop.last_gasp_minimization(manager, stats=stats)
             N_after_lg = len(manager.current_cover())
 
@@ -103,21 +98,16 @@ def tracked_esop_minimize(initial_cover: List[esop.Cube], quality: int = 5) -> T
                 if N_after_lg < N_local_min:
                     direct_lg_reductions += 1
 
-                # 3. Подглядываем: вывел ли нас Last Gasp из минимума?
-                # Мы сразу запускаем Aggressive. Это не ломает флоу алгоритма, 
-                # так как следующая итерация внешнего цикла всё равно началась бы с него.
                 improved_inner_escape = True
                 while improved_inner_escape:
                     improved_inner_escape = esop.aggressive_minimization(manager, stats=stats)
 
-                # ЗАМЕР 2: Смотрим, удалось ли агрессивному циклу съесть кубы после решейпа LG
                 N_after_escape = len(manager.current_cover())
                 if N_after_escape < N_local_min:
                     successful_escapes += 1
 
         Q -= 1
 
-    # Финальная шлифовка литеров (вне циклов качества)
     manager.reset_cube_pairs()
     esop.refinement_minimization(manager)
     return manager.current_cover(), stats, total_lg_triggers, successful_escapes, direct_lg_reductions
@@ -135,7 +125,6 @@ def main() -> None:
 
         N0, L0 = cover_metrics(init_cover)
 
-        # Запускаем отслеживаемую минимизацию
         final_cover, stats, lg_triggers, escapes, direct_red = tracked_esop_minimize(init_cover, QUALITY)
         
         N_final, L_final = cover_metrics(final_cover)
