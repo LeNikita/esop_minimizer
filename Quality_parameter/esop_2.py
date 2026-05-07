@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
- 
 import itertools
 import re
 import sys
@@ -9,12 +6,12 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Dict, Iterator, List, Optional, Set, Tuple
 from enum import Enum
-#from dd import bdd
- 
+from dd import bdd
+
+
 @lru_cache(maxsize=500_000)
 def _distance_sig(sig1: Tuple[Tuple[int, int], ...], sig2: Tuple[Tuple[int, int], ...]) -> int:
-    """Кэшированное вычисление расстояния между кубами с ранней остановкой при 5.
-    """
+    """Кэшированное вычисление расстояния между кубами."""
     if sig1 == sig2:
         return 0
     d1 = dict(sig1)
@@ -27,7 +24,8 @@ def _distance_sig(sig1: Tuple[Tuple[int, int], ...], sig2: Tuple[Tuple[int, int]
             if dist >= 5:
                 return 5
     return dist
- 
+
+
 class Cube:
     """Куб как словарь {индекс_переменной: полярность}.
     Полярность: 0 — положительная, 1 — отрицательная.
@@ -61,7 +59,6 @@ class Cube:
                     i += 1
  
     def to_string(self) -> str:
-        """Преобразует куб обратно в строку вида 'x1x2'x3'."""
         if not self.vars:
             return "1"
         return "".join(
@@ -70,7 +67,6 @@ class Cube:
         )
  
     def distance_to(self, other: "Cube") -> int:
-        """Вычисляет расстояние между кубами через кэшированную функцию."""
         return _distance_sig(self.signature, other.signature)
  
     def __hash__(self) -> int:
@@ -80,7 +76,6 @@ class Cube:
         return self._hash
  
     def __eq__(self, other: object) -> bool:
-        """Два куба равны, если их словари переменных совпадают."""
         return isinstance(other, Cube) and self.vars == other.vars
  
     @property
@@ -89,13 +84,14 @@ class Cube:
         if self._signature is None:
             self._signature = tuple(sorted(self.vars.items()))
         return self._signature
- 
+
+
 def _state(c: Cube, v: int):
-    """Возвращает состояние переменной v в кубе c: None (отсутствует), 0 или 1."""
-    return c.vars.get(v)  # None / 0 / 1
- 
+    """None (отсутствует), 0 или 1."""
+    return c.vars.get(v)
+
+
 def _distance1_exorlink(c1: Cube, c2: Cube) -> Cube:
-    """ExorLink для расстояния 1: два куба → один куб (Предложение 2)."""
     new_vars: Dict[int, int] = {}
     common = set(c1.vars) & set(c2.vars)
     for v in common:
@@ -110,11 +106,9 @@ def _distance1_exorlink(c1: Cube, c2: Cube) -> Cube:
     res = Cube()
     res.vars = new_vars
     return res
- 
+
+
 def _cube_with_state_change(src: Cube, var: int, target_state):
-    """Создаёт копию куба src, в которой переменная var получает состояние target_state.
-    target_state: None (удалить переменную), 0 или 1.
-    """
     c = Cube()
     c.vars = dict(src.vars)
     if target_state is None:
@@ -122,10 +116,10 @@ def _cube_with_state_change(src: Cube, var: int, target_state):
     else:
         c.vars[var] = target_state
     return c
- 
+
+
 def exorlink_groups(c1: Cube, c2: Cube, dist: int) -> Iterator[List[Cube]]:
-    """Генератор групп ExorLink
-    """
+    """Генератор групп ExorLink"""
     if dist in (2, 3, 4):
         all_vars = sorted(set(c1.vars) | set(c2.vars))
         diff_vars = [v for v in all_vars if _state(c1, v) != _state(c2, v)]
@@ -151,13 +145,11 @@ def exorlink_groups(c1: Cube, c2: Cube, dist: int) -> Iterator[List[Cube]]:
  
             if ok:
                 yield group
- 
+
+
 def simplify_cover(cover: List[Cube]) -> List[Cube]:
     """Приводит покрытие к минимальной форме относительно расстояний 0 и 1
     (Предложения 1 и 2).
- 
-    Инкрементальная вставка: каждый куб немедленно проверяется на
-    аннуляцию (расстояние 0) и слияние (расстояние 1).
     """
     seq = list(cover)
     cur: List[Cube] = []
@@ -175,13 +167,11 @@ def simplify_cover(cover: List[Cube]) -> List[Cube]:
         while True:
             sig = cube.signature
  
-            # Проверка на аннуляцию: если куб с такой сигнатурой уже есть — удаляем оба
             if sig in sig_to_idx:
                 _remove_at(sig_to_idx[sig])
                 cube = None
                 break
- 
-            # Проверка на слияние: ищем первый куб на расстоянии 1
+
             merge_idx = None
             for i, existing in enumerate(cur):
                 if cube.distance_to(existing) == 1:
@@ -193,7 +183,6 @@ def simplify_cover(cover: List[Cube]) -> List[Cube]:
                 cube = _distance1_exorlink(cube, other)
                 continue
  
-            # Если ни аннуляции, ни слияния — добавляем куб
             sig_to_idx[sig] = len(cur)
             cur.append(cube)
             break
@@ -202,24 +191,24 @@ def simplify_cover(cover: List[Cube]) -> List[Cube]:
             continue
  
     return cur
- 
+
+
 @dataclass(frozen=True)
 class Pair:
-    """Пара кубов-кандидатов для ExorLink-преобразования."""
     id1: int
     id2: int
- 
+
+
 class CoverManager:
-    """Менеджер покрытия и очередей пар-кандидатов для расстояний 2/3/4.
-    """
+    """Менеджер покрытия и очередей пар-кандидатов для расстояний 2/3/4."""
  
     def __init__(self, initial_cover: List[Cube]):
-        self.cover_dict: Dict[int, Cube] = {}          # id → куб
-        self.next_id = 0                                # следующий свободный id
-        self.free_ids: List[int] = []                   # освободившиеся id
-        self.queues: Dict[int, deque] = {2: deque(), 3: deque(), 4: deque()}  # очереди пар
-        self.sig_to_id: Dict[Tuple[Tuple[int, int], ...], int] = {}  # сигнатура → id
-        self.pair_sig_seen: Dict[int, set] = {2: set(), 3: set(), 4: set()}  # фильтр дубликатов
+        self.cover_dict: Dict[int, Cube] = {}
+        self.next_id = 0
+        self.free_ids: List[int] = []
+        self.queues: Dict[int, deque] = {2: deque(), 3: deque(), 4: deque()}
+        self.sig_to_id: Dict[Tuple[Tuple[int, int], ...], int] = {}
+        self.pair_sig_seen: Dict[int, set] = {2: set(), 3: set(), 4: set()}
         self.set_cover(initial_cover)
  
     def set_cover(self, cubes: List[Cube]) -> None:
@@ -238,12 +227,10 @@ class CoverManager:
             self.next_id += 1
  
     def current_cover(self) -> List[Cube]:
-        """Возвращает все кубы покрытия в порядке возрастания id."""
         return [self.cover_dict[i] for i in sorted(self.cover_dict.keys())]
  
     def reset_cube_pairs(self) -> None:
-        """ResetCubePairs(Cover) из Fig. 2: перестраивает ВСЕ очереди пар.
-        """
+        """Перестраивает ВСЕ очереди пар."""
         for q in self.queues.values():
             q.clear()
         for s in self.pair_sig_seen.values():
@@ -266,13 +253,6 @@ class CoverManager:
                         self.queues[d].append(Pair(id1, id2))
  
     def reset_dist4_pairs(self) -> None:
-        """Перестраивает ТОЛЬКО очередь пар расстояния 4 из текущего покрытия.
- 
-        Вызывается функцией last_gasp_minimization, чтобы получить свежий
-        взгляд на покрытие после агрессивной фазы. Очищает pair_sig_seen[4],
-        чтобы пары, отклонённые в агрессивной фазе, были пересмотрены —
-        покрытие изменилось, и их результат теперь может быть другим.
-        """
         self.queues[4].clear()
         self.pair_sig_seen[4].clear()
         ids = sorted(self.cover_dict.keys())
@@ -292,7 +272,6 @@ class CoverManager:
                         self.queues[4].append(Pair(id1, id2))
  
     def is_valid_pair(self, p: Pair) -> bool:
-        """Проверяет, что оба куба пары всё ещё существуют в покрытии."""
         return p.id1 in self.cover_dict and p.id2 in self.cover_dict
  
     def _remove_id(self, cid: int) -> None:
@@ -305,11 +284,7 @@ class CoverManager:
         self.free_ids.append(cid)
  
     def _enqueue_pairs_for_new_id(self, new_id: int) -> None:
-        """Добавляет в очереди все пары нового куба с существующими.
- 
-        Раздел 7: результаты тестирования расстояний для принятых кубов
-        сохраняются, чтобы не пересчитывать всё с нуля после каждого шага.
-        """
+        """Добавляет в очереди все пары нового куба с существующими."""
         c = self.cover_dict[new_id]
         for oid in sorted(self.cover_dict.keys()):
             if oid == new_id:
@@ -334,13 +309,11 @@ class CoverManager:
         while True:
             sig = cube.signature
  
-            # Аннуляция: куб с такой сигнатурой уже есть — удаляем оба
             existing_id = self.sig_to_id.get(sig)
             if existing_id is not None and existing_id in self.cover_dict:
                 self._remove_id(existing_id)
                 return
  
-            # Слияние: ищем куб на расстоянии 1 (первый найденный по id)
             merge_id = None
             for oid in sorted(self.cover_dict.keys()):
                 if cube.distance_to(self.cover_dict[oid]) == 1:
@@ -351,8 +324,7 @@ class CoverManager:
                 self._remove_id(merge_id)
                 cube = _distance1_exorlink(cube, other)
                 continue
- 
-            # Добавляем куб
+
             if self.free_ids:
                 new_id = self.free_ids.pop()
             else:
@@ -364,16 +336,16 @@ class CoverManager:
             return
  
     def apply_exorlink_group(self, p: Pair, group: List[Cube]) -> None:
-        """Применяет принятое ExorLink-преобразование: удаляет пару и вставляет группу."""
         self._remove_id(p.id1)
         self._remove_id(p.id2)
         for c in group:
             self._insert_cube_reduced(c)
- 
+
+
 def _cube_and_literal_counts(cover: List[Cube]) -> Tuple[int, int]:
-    """Возвращает (число кубов, суммарное число литералов) для покрытия."""
     return (len(cover), sum(len(c.vars) for c in cover))
- 
+
+
 def _accept_by_table1(
     old_cover: List[Cube],
     new_cover: List[Cube],
@@ -382,13 +354,7 @@ def _accept_by_table1(
     dist: int,
     last_gasp: bool = False,
 ) -> bool:
-    """Таблица 1 (Раздел 6): критерии принятия ExorLink-преобразования.
- 
-    Последний рывок (dist-4): Таблица 1 разрешает решейпинг с тем же числом
-    кубов. Это может вызывать циклы A↔B вместе с агрессивными проходами.
-    Для завершимости last_gasp дополнительно требует лексикографического
-    улучшения (меньше кубов, или столько же кубов, но меньше литералов).
-    """
+    """Критерии принятия преобразований."""
     old_cubes, old_lits = _cube_and_literal_counts(old_cover)
     new_cubes, new_lits = _cube_and_literal_counts(new_cover)
  
@@ -398,9 +364,7 @@ def _accept_by_table1(
         if dist in (3, 4):
             ok = new_cubes <= old_cubes
             if last_gasp and ok:
-                ok = new_cubes < old_cubes or (
-                    new_cubes == old_cubes and new_lits < old_lits
-                )
+                ok = new_cubes <= old_cubes
             return ok
         return False
  
@@ -410,7 +374,8 @@ def _accept_by_table1(
         return False
  
     return False
- 
+
+
 def try_first_success(
     manager: CoverManager,
     p: Pair,
@@ -419,15 +384,7 @@ def try_first_success(
     *,
     last_gasp: bool = False,
 ) -> Optional[List[Cube]]:
-    """Раздел 6: "возврат до первого успеха" для пары кубов.
- 
-    Для каждой из k! групп ExorLink, порождённых парой, проверяет
-    критерий принятия из Таблицы 1. Возвращает первую подходящую
-    группу или None.
- 
-    Генератор exorlink_groups работает по требованию — группы генерируются,
-    пока не будет найдена подходящая (оптимизация из Раздела 7).
-    """
+    """Возврат до первого успеха"""
     if not manager.is_valid_pair(p):
         return None
  
@@ -451,9 +408,7 @@ def try_first_success(
 
  
 def aggressive_minimization(manager: CoverManager) -> bool:
-    """Один ограниченный проход: обрабатывает только пары, известные на момент вызова.
- 
-    dist-2: полное опустошение очереди (строгое сокращение кубов — циклы невозможны).
+    """dist-2: полное опустошение очереди (строгое сокращение кубов — циклы невозможны).
     dist-3/4: ограниченный проход по снимку очереди для предотвращения циклов решейпинга.
     """
     reduced_cubes = False
@@ -489,16 +444,15 @@ def aggressive_minimization(manager: CoverManager) -> bool:
                 reduced_cubes = True
  
     return reduced_cubes
- 
+
+
 def last_gasp_minimization(manager: CoverManager) -> bool:
-    """Фаза «последнего рывка» (внешнее тело do-while, Fig. 2 + Раздел 3)"""
+    """Фаза «последнего рывка»"""
     manager.reset_dist4_pairs()
  
     any_transform_applied = False
     q = manager.queues[4]
-
     initial_count = len(q)
- 
     for _ in range(initial_count):
         if not q:
             break
@@ -508,14 +462,14 @@ def last_gasp_minimization(manager: CoverManager) -> bool:
         group = try_first_success(manager, p, 4, "aggressive", last_gasp=True)
         if group is None:
             continue
- 
         manager.apply_exorlink_group(p, group)
         any_transform_applied = True
  
     return any_transform_applied
- 
+
+
 def refinement_minimization(manager: CoverManager) -> None:
-    """Фаза уточнения (Fig. 2: после всех циклов Q, вне Q)."""
+    """Фаза уточнения"""
     while True:
         changed_this_round = False
         for dist in (2, 3):
@@ -528,7 +482,6 @@ def refinement_minimization(manager: CoverManager) -> None:
                 group = try_first_success(manager, p, dist, "refinement")
                 if group is None:
                     continue
- 
                 manager.apply_exorlink_group(p, group)
                 changed_this_round = True
                 break
@@ -541,11 +494,11 @@ def refinement_minimization(manager: CoverManager) -> None:
 def esop_minimize(initial_cover: List[Cube], quality: int = 5) -> List[Cube]:
 
     manager = CoverManager(simplify_cover(initial_cover))
- 
+
     Q = max(0, int(quality))
     while Q > 0:
         manager.reset_cube_pairs()
- 
+
         outer_seen: Set[Tuple[Tuple[Tuple[int, int], ...], ...]] = set()
         improved_outer = True
         while improved_outer:
@@ -553,15 +506,15 @@ def esop_minimize(initial_cover: List[Cube], quality: int = 5) -> List[Cube]:
             if fp in outer_seen:
                 break
             outer_seen.add(fp)
- 
+
             improved_inner = True
             while improved_inner:
                 improved_inner = aggressive_minimization(manager)
- 
+
             improved_outer = last_gasp_minimization(manager)
- 
+
         Q -= 1
- 
+
     manager.reset_cube_pairs()
     refinement_minimization(manager)
     return simplify_cover(manager.current_cover())
@@ -571,16 +524,16 @@ class ExpType(Enum):
     SHANNON = 1    # Разложение Шеннона
     PDAVIO = 2     # Положительное Давио
     NDAVIO = 3     # Отрицательное Давио
- 
+
+
 class VarValue(Enum):
-    ABSENT = 0     # Переменная отсутствует (don't-care)
-    POSITIVE = 1   # Прямая полярность
-    NEGATIVE = 2   # Инверсная полярность
- 
+    ABSENT = 0
+    POSITIVE = 1
+    NEGATIVE = 2
+
+
 class PSDKROMinimizer:
-    """Двухпроходный BDD-алгоритм для начального PSDKRO-покрытия (Раздел 4, [21]).
- 
-    Проход 1 (count_cubes): обход BDD в глубину, для каждого узла выбирается
+    """Проход 1 (count_cubes): обход BDD в глубину, для каждого узла выбирается
     лучшее разложение (Шеннона / положительное Давио / отрицательное Давио),
     минимизирующее число кубов. Результаты сохраняются в кэше.
  
@@ -606,14 +559,13 @@ class PSDKROMinimizer:
             self.next_var_index += 1
  
     def build_literal(self, var_name: str, neg: bool) -> int:
-        """Строит BDD-литерал: переменная или её отрицание."""
         if neg:
             return ~self.bdd.var(var_name)
         else:
             return self.bdd.var(var_name)
  
     def build_term(self, term: str) -> int:
-        """Строит BDD для куба (AND литералов)."""
+        """Строит BDD для куба."""
         if term == "1":
             return self.bdd.true
         res = self.bdd.true
@@ -639,7 +591,7 @@ class PSDKROMinimizer:
         return res
  
     def parse_esop(self, expr: str) -> int:
-        """Парсит ESOP-строку в BDD (XOR кубов)."""
+        """Парсит ESOP-строку в BDD."""
         expr = re.sub(r'\s+', '', expr)
         if expr == "0":
             return self.bdd.false
@@ -655,7 +607,7 @@ class PSDKROMinimizer:
         return result
  
     def count_cubes(self, f: int) -> Tuple[ExpType, int]:
-        """Fig. 3: выбирает разложение, минимизирующее число кубов в каждом узле BDD."""
+        """Выбирает разложение, минимизирующее число кубов в каждом узле BDD."""
         if f == self.bdd.false:
             return (ExpType.PDAVIO, 0)
         if f == self.bdd.true:
@@ -684,16 +636,13 @@ class PSDKROMinimizer:
             ExpType.PDAVIO:  c1 + cx,
             ExpType.NDAVIO:  c0 + cx,
         }
-        # При равной стоимости предпочитаем Давио (меньше литералов, Раздел 4).
         best_type = min(costs, key=lambda t: (costs[t], t == ExpType.SHANNON))
         result = (best_type, costs[best_type])
         self.cache[f] = result
         return result
  
-    def generate_cubes(
-        self, f: int, values: Dict[int, VarValue], cubes: List[Dict[int, VarValue]]
-    ):
-        """Fig. 4: перечисляет пути, используя кэшированные разложения, создаёт по кубу на путь."""
+    def generate_cubes(self, f: int, values: Dict[int, VarValue], cubes: List[Dict[int, VarValue]]):
+        """Перечисляет пути, используя кэшированные разложения, создаёт по кубу на путь."""
         if f == self.bdd.false:
             return
         if f == self.bdd.true:
@@ -747,7 +696,6 @@ class PSDKROMinimizer:
                     c.vars[idx + 1] = 0
                 elif val == VarValue.NEGATIVE:
                     c.vars[idx + 1] = 1
-                # ABSENT → don't-care, не сохраняется
             cube_list.append(c)
         return cube_list
 
@@ -766,9 +714,9 @@ def minimize_expression(expr: str, quality: int = 5) -> str:
  
     final = esop_minimize(cubes, quality=quality)
     return " + ".join(c.to_string() for c in final) if final else "0"
- 
+
+
 def main() -> None:
-    """Точка входа: читает ESOP из stdin и печатает минимизированную форму."""
     print("ESOP minimizer (EXORCISM-4 heuristic core)")
     print("Enter ESOP (example: x1x2 + x1x2'):")
     line = sys.stdin.readline().strip()
@@ -776,6 +724,7 @@ def main() -> None:
         return
     out = minimize_expression(line, quality=5)
     print(out)
- 
+
+
 if __name__ == "__main__":
     main()
