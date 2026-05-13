@@ -5,8 +5,6 @@ from collections import deque
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Dict, Iterator, List, Optional, Set, Tuple
-from enum import Enum
-from dd import bdd
  
 
 @dataclass
@@ -439,26 +437,13 @@ def try_first_success(
     return None
 
  
-def aggressive_minimization(manager: CoverManager) -> bool:
-    """dist-2: полное опустошение очереди (строгое сокращение кубов — циклы невозможны).
-    dist-3/4: ограниченный проход по снимку очереди для предотвращения циклов решейпинга.
+def aggressive_minimization(manager: CoverManager, stats: Optional[RunStats] = None) -> bool:
+    """
+    dist-2/3/4: ограниченный проход по снимку очереди для предотвращения циклов решейпинга.
     """
     reduced_cubes = False
 
-    q = manager.queues[2]
-    while q:
-        p = q.popleft()
-        if not manager.is_valid_pair(p):
-            continue
-        group = try_first_success(manager, p, 2, "aggressive")
-        if group is None:
-            continue
-        old_count = len(manager.cover_dict)
-        manager.apply_exorlink_group(p, group)
-        if len(manager.cover_dict) < old_count:
-            reduced_cubes = True
-
-    for dist in (3, 4):
+    for dist in (2, 3, 4):
         q = manager.queues[dist]
         initial_count = len(q)
         for _ in range(initial_count):
@@ -467,7 +452,7 @@ def aggressive_minimization(manager: CoverManager) -> bool:
             p = q.popleft()
             if not manager.is_valid_pair(p):
                 continue
-            group = try_first_success(manager, p, dist, "aggressive")
+            group = try_first_success(manager, p, dist, "aggressive", stats=stats)
             if group is None:
                 continue
             old_count = len(manager.cover_dict)
@@ -478,7 +463,7 @@ def aggressive_minimization(manager: CoverManager) -> bool:
     return reduced_cubes
 
 
-def last_gasp_minimization(manager: CoverManager) -> bool:
+def last_gasp_minimization(manager: CoverManager, stats: Optional[RunStats] = None) -> bool:
     """Фаза «последнего рывка»"""
     manager.reset_dist4_pairs()
  
@@ -491,7 +476,7 @@ def last_gasp_minimization(manager: CoverManager) -> bool:
         p = q.popleft()
         if not manager.is_valid_pair(p):
             continue
-        group = try_first_success(manager, p, 4, "aggressive", last_gasp=True)
+        group = try_first_success(manager, p, 4, "aggressive", last_gasp=True, stats=stats)
         if group is None:
             continue
         manager.apply_exorlink_group(p, group)
@@ -552,195 +537,12 @@ def esop_minimize(initial_cover: List[Cube], quality: int = 5) -> List[Cube]:
     return simplify_cover(manager.current_cover())
 
  
-class ExpType(Enum):
-    SHANNON = 1    # Разложение Шеннона
-    PDAVIO = 2     # Положительное Давио
-    NDAVIO = 3     # Отрицательное Давио
-
-
-class VarValue(Enum):
-    ABSENT = 0
-    POSITIVE = 1
-    NEGATIVE = 2
-
-
-class PSDKROMinimizer:
-    """Проход 1 (count_cubes): обход BDD в глубину, для каждого узла выбирается
-    лучшее разложение (Шеннона / положительное Давио / отрицательное Давио),
-    минимизирующее число кубов. Результаты сохраняются в кэше.
- 
-    Проход 2 (generate_cubes): повторный обход BDD с использованием
-    кэшированных разложений, перечисление всех путей и генерация
-    одного куба на каждый путь.
-    """
- 
-    def __init__(self):
-        self.bdd = bdd.BDD()
-        self.bdd.configure(reordering=False)
-        self.cache: Dict[int, Tuple[ExpType, int]] = {}
-        self.vars: Dict[str, int] = {}
-        self.var_indices: Dict[int, str] = {}
-        self.next_var_index = 0
- 
-    def get_var(self, var_name: str) -> None:
-        """Регистрирует переменную в BDD-менеджере."""
-        if var_name not in self.vars:
-            self.vars[var_name] = self.next_var_index
-            self.var_indices[self.next_var_index] = var_name
-            self.bdd.add_var(var_name)
-            self.next_var_index += 1
- 
-    def build_literal(self, var_name: str, neg: bool) -> int:
-        if neg:
-            return ~self.bdd.var(var_name)
-        else:
-            return self.bdd.var(var_name)
- 
-    def build_term(self, term: str) -> int:
-        """Строит BDD для куба."""
-        if term == "1":
-            return self.bdd.true
-        res = self.bdd.true
-        i = 0
-        n = len(term)
-        while i < n:
-            if term[i] in ('x', 'X'):
-                i += 1
-                num = ''
-                while i < n and term[i].isdigit():
-                    num += term[i]
-                    i += 1
-                var_name = f"x{num}"
-                neg = False
-                if i < n and term[i] == "'":
-                    neg = True
-                    i += 1
-                self.get_var(var_name)
-                lit = self.build_literal(var_name, neg)
-                res = res & lit
-            else:
-                i += 1
-        return res
- 
-    def parse_esop(self, expr: str) -> int:
-        """Парсит ESOP-строку в BDD."""
-        expr = re.sub(r'\s+', '', expr)
-        if expr == "0":
-            return self.bdd.false
-        if expr == "1":
-            return self.bdd.true
-        terms = expr.split('+')
-        result = self.bdd.false
-        for t in terms:
-            if not t:
-                continue
-            term_bdd = self.build_term(t)
-            result = (result & ~term_bdd) | (~result & term_bdd)
-        return result
- 
-    def count_cubes(self, f: int) -> Tuple[ExpType, int]:
-        """Выбирает разложение, минимизирующее число кубов в каждом узле BDD."""
-        if f == self.bdd.false:
-            return (ExpType.PDAVIO, 0)
-        if f == self.bdd.true:
-            return (ExpType.PDAVIO, 1)
-        if f in self.cache:
-            return self.cache[f]
- 
-        sup = self.bdd.support(f)
-        if not sup:
-            return (ExpType.PDAVIO, 1 if f == self.bdd.true else 0)
- 
-        top_var = next(iter(sup))
-        f0 = self.bdd.let({top_var: False}, f)
-        f1 = self.bdd.let({top_var: True},  f)
-        fx = (f0 & ~f1) | (~f0 & f1)
- 
-        _, c0 = self.count_cubes(f0)
-        _, c1 = self.count_cubes(f1)
-        _, cx = self.count_cubes(fx)
- 
-        # Шеннон:    f = x'*f0 + x*f1    → стоимость c0+c1
-        # pДавио:    f = f1  XOR x*fx    → стоимость c1+cx
-        # nДавио:    f = f0  XOR x'*fx   → стоимость c0+cx
-        costs = {
-            ExpType.SHANNON: c0 + c1,
-            ExpType.PDAVIO:  c1 + cx,
-            ExpType.NDAVIO:  c0 + cx,
-        }
-        best_type = min(costs, key=lambda t: (costs[t], t == ExpType.SHANNON))
-        result = (best_type, costs[best_type])
-        self.cache[f] = result
-        return result
- 
-    def generate_cubes(self, f: int, values: Dict[int, VarValue], cubes: List[Dict[int, VarValue]]):
-        """Перечисляет пути, используя кэшированные разложения, создаёт по кубу на путь."""
-        if f == self.bdd.false:
-            return
-        if f == self.bdd.true:
-            cubes.append(values.copy())
-            return
- 
-        sup = self.bdd.support(f)
-        if not sup:
-            if f == self.bdd.true:
-                cubes.append(values.copy())
-            return
- 
-        top_var = next(iter(sup))
-        top_idx = self.vars[top_var]
- 
-        f0 = self.bdd.let({top_var: False}, f)
-        f1 = self.bdd.let({top_var: True},  f)
-        fx = (f0 & ~f1) | (~f0 & f1)
- 
-        exp_type, _ = self.cache[f]
- 
-        if exp_type == ExpType.SHANNON:
-            values[top_idx] = VarValue.NEGATIVE
-            self.generate_cubes(f0, values, cubes)
-            values[top_idx] = VarValue.POSITIVE
-            self.generate_cubes(f1, values, cubes)
-        elif exp_type == ExpType.PDAVIO:
-            self.generate_cubes(f1, values, cubes)
-            values[top_idx] = VarValue.POSITIVE
-            self.generate_cubes(fx, values, cubes)
-        elif exp_type == ExpType.NDAVIO:
-            self.generate_cubes(f0, values, cubes)
-            values[top_idx] = VarValue.NEGATIVE
-            self.generate_cubes(fx, values, cubes)
- 
-        if top_idx in values:
-            del values[top_idx]
- 
-    def get_initial_cover(self, expr: str) -> List[Cube]:
-        """Возвращает начальное PSDKRO-покрытие для заданного ESOP-выражения."""
-        root = self.parse_esop(expr)
-        self.count_cubes(root)
-        raw_cubes: List[Dict[int, VarValue]] = []
-        self.generate_cubes(root, {}, raw_cubes)
- 
-        cube_list = []
-        for vdict in raw_cubes:
-            c = Cube()
-            for idx, val in vdict.items():
-                if val == VarValue.POSITIVE:
-                    c.vars[idx + 1] = 0
-                elif val == VarValue.NEGATIVE:
-                    c.vars[idx + 1] = 1
-            cube_list.append(c)
-        return cube_list
-
- 
 def minimize_expression(expr: str, quality: int = 5) -> str:
     """Минимизирует ESOP-выражение и возвращает строку результата."""
     expr = re.sub(r"\s+", "", expr)
     if expr in ("", "0"):
         return "0"
- 
-    # Начальное покрытие: использовать PSDKRO, если доступен BDD, иначе прямой парсинг.
-    #psdkro = PSDKROMinimizer()
-    #cubes = psdkro.get_initial_cover(expr)
+
     terms = expr.split("+")
     cubes = [Cube(t) for t in terms if t and t != "0"]
  

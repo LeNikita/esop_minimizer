@@ -1,7 +1,7 @@
 """
-Эксперимент 1.1 — влияние параметра качества Q на число кубов в результате.
+Эксперимент 2 — влияние параметра качества Q на число кубов в результате.
+Однократный запуск с Q=10, промежуточные покрытия сохраняются.
 """
-
 
 import csv
 import time
@@ -9,22 +9,18 @@ import random
 import os
 import sys
 
-
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__))))
 
+from esop_2 import Cube, esop_minimize_trace
 
-from esop_2 import Cube, esop_minimize
-
-
-def build_test_suite(seed: int = 42) -> list[dict]:
-    """Возвращает список полиномов с метаданными."""
+def build_test_suite(seed: int = None) -> list[dict]:
     rng = random.Random(seed)
     suite = []
     poly_id = 0
 
     for _ in range(100):
-        n = rng.randint(5, 8)
-        k = rng.randint(10, 50)
+        n = 8
+        k = rng.randint(50, 100)
         expr = _random_esop(n, k, rng)
         suite.append({
             'id': poly_id,
@@ -68,7 +64,7 @@ def parse_esop_string(expr: str) -> list[Cube]:
 Q_MAX     = 10
 TIMEOUT   = 60
 CSV_OUT   = "experiment_1_1.csv"
-SUITE_SEED = 42
+SUITE_SEED = None
 
 
 def run_experiment():
@@ -100,34 +96,15 @@ def run_experiment():
                 print("  -> пустое покрытие, пропускаем")
                 continue
 
-            cubes_q0 = None
-            cubes_qmax = None
+            try:
+                trace = esop_minimize_trace(initial_cubes, max_q=Q_MAX)
+            except Exception as e:
+                print(f"  Ошибка при трассировке: {e}")
+                continue
 
-            for q_val in range(Q_MAX + 1):
-                cover_copy = []
-                for c in initial_cubes:
-                    new_cube = Cube()
-                    new_cube.vars = dict(c.vars)
-                    cover_copy.append(new_cube)
-
-                start = time.time()
-                try:
-                    final_cover = esop_minimize(
-                        cover_copy,
-                        quality=q_val,
-                    )
-                except Exception as e:
-                    print(f"  Ошибка при Q={q_val}: {e}")
-                    final_cover = cover_copy
-
-                elapsed = time.time() - start
-                cubes = len(final_cover)
-                literals = sum(len(c.vars) for c in final_cover)
-
-                if q_val == 0:
-                    cubes_q0 = cubes
-                cubes_qmax = cubes
-
+            for q_val, cover, cum_time in trace:
+                cubes = len(cover)
+                literals = sum(len(c.vars) for c in cover)
                 writer.writerow({
                     'poly_id': pid,
                     'category': cat,
@@ -136,18 +113,14 @@ def run_experiment():
                     'q': q_val,
                     'cubes': cubes,
                     'literals': literals,
-                    'elapsed': round(elapsed, 4),
+                    'elapsed': round(cum_time, 4),
                 })
-
-            print(f"  -> начальное: {len(initial_cubes)} кубов, "
-                  f"Q=0: {cubes_q0} кубов, Q={Q_MAX}: {cubes_qmax} кубов")
+            print(f"  -> обработан (Q=0: {len(trace[0][1])} кубов, Q={Q_MAX}: {len(trace[-1][1])} кубов)")
 
     print(f"\nГотово. Данные сохранены в {CSV_OUT}")
-
     print("\n=== ПОЛИНОМЫ С УЛУЧШЕНИЕМ ПРИ УВЕЛИЧЕНИИ Q (Q >= 1) ===")
 
-    improvements = {}  # {poly_id: [(q_from, q_to, cubes_before, cubes_after), ...]}
-    
+    improvements = {}
     with open(CSV_OUT, 'r', encoding='utf-8') as f:
         reader = csv.DictReader(f)
         rows = list(reader)
@@ -170,7 +143,7 @@ def run_experiment():
                 after = data[q + 1]
                 if after < before:
                     improvements[pid].append((q, q + 1, before, after))
-
+    
     found_any = False
     for pid in sorted(improvements.keys()):
         if improvements[pid]:

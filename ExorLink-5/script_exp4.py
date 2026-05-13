@@ -1,5 +1,5 @@
 """
-Финальный эксперимент: Влияние операции ExorLink-5 на минимизацию.
+Эксперимент 4: Влияние операции ExorLink-5 на минимизацию.
 Сравниваем 3 режима:
 1. Baseline: только ExorLink-4
 2. D5_Aggressive: ExorLink-5 только для сокращения, Last Gasp использует D4
@@ -13,7 +13,7 @@ from typing import List, Dict, Tuple
 from esop_2 import Cube, esop_minimize, RunStats, simplify_cover
 
 
-SEED = 42
+SEED = None
 Q = 5
 OUT_CSV = "experiment_exorlink5_impact.csv"
 

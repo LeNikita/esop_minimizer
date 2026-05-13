@@ -1,5 +1,5 @@
 """
-Эксперимент: локальные минимумы в aggressive-стратегии и выход из них через Last Gasp.
+Эксперимент 3: локальные минимумы в aggressive-стратегии и выход из них через Last Gasp.
 Замеряем покрытие до и после связки LG -> Aggressive.
 """
 
@@ -11,7 +11,7 @@ from typing import Dict, List, Tuple
 import esop_2 as esop
 
 
-SEED = 42
+SEED = None
 QUALITY = 5
 OUT_SUMMARY = "experiment_local_minima_summary.csv"
 
@@ -35,9 +35,9 @@ def build_suite(seed: int = SEED) -> List[Dict]:
     suite = []
     pid = 0
 
-    for _ in range(100):
-        n = rng.randint(6, 8)
-        k = rng.randint(20, 50)
+    for _ in range(50):
+        n = 6
+        k = rng.randint(50, 100)
         suite.append({"id": pid, "cat": "small", "n": n, "k": k, "expr": _random_esop(n, k, rng)})
         pid += 1
 
